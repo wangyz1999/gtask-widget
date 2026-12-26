@@ -14,12 +14,14 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLay
 
 from .. import APP_NAME, REPO_URL, __version__
 from ..backend import Backend
+from ..i18n import (chip_label, format_today, is_zh, language_options,
+                    refresh_minutes_label, resolve_language, set_language, tr)
 from ..models import CHIPS, Task, TaskList, arrange
 from ..storage import ALL_LISTS, Settings
 from . import icons, winfx
 from .dialogs import EditDialog, PromptDialog
 from .task_row import SubtaskInput, TaskRow
-from .theme import GLASS, GLASS_LABELS, palette_for, qpalette, stylesheet
+from .theme import GLASS, app_font, glass_labels, palette_for, qpalette, stylesheet
 from .widgets import DateMenu, IconButton, Menu, Toast
 
 if winfx.IS_WINDOWS:
@@ -161,6 +163,7 @@ class InfoPage(QWidget):
 class TaskWidget(QWidget):
     quitRequested = Signal()
     hiddenByUser = Signal()
+    languageChanged = Signal(str)
 
     def __init__(self, backend: Backend, settings: Settings, persist: bool = True):
         super().__init__()
@@ -247,12 +250,12 @@ class TaskWidget(QWidget):
         col.addWidget(self.list_btn, 0, Qt.AlignLeft | Qt.AlignAbsolute)
         col.addWidget(self.subtitle)
         h.addLayout(col, 1)
-        self.filter_btn = IconButton("filter", "Filter and search (Ctrl+F)")
+        self.filter_btn = IconButton("filter", tr("header.filter_tip"))
         self.filter_btn.setCheckable(True)
         self.filter_btn.clicked.connect(lambda: self.set_filter_open(not self.s.filter_open))
-        self.refresh_btn = IconButton("refresh", "Refresh (F5)")
+        self.refresh_btn = IconButton("refresh", tr("header.refresh_tip"))
         self.refresh_btn.clicked.connect(self.backend.refresh)
-        self.more_btn = IconButton("more", "Menu")
+        self.more_btn = IconButton("more", tr("header.menu_tip"))
         self.more_btn.clicked.connect(self._more_menu)
         for b in (self.filter_btn, self.refresh_btn, self.more_btn):
             h.addWidget(b, 0, Qt.AlignTop)
@@ -264,7 +267,7 @@ class TaskWidget(QWidget):
         lay.setContentsMargins(2, 2, 4, 4)
         lay.setSpacing(7)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search tasks")
+        self.search.setPlaceholderText(tr("header.search_ph"))
         self.search.setClearButtonEnabled(True)
         self._search_action = self.search.addAction(icons.icon("search", self.pal.text3), QLineEdit.LeadingPosition)
         self.search.textChanged.connect(self._set_query)
@@ -283,8 +286,8 @@ class TaskWidget(QWidget):
         self.chip_group = QButtonGroup(self)
         self.chip_group.setExclusive(True)
         self.chips: dict[str, QPushButton] = {}
-        for key, label in CHIPS:
-            b = QPushButton(label)
+        for key, _label in CHIPS:
+            b = QPushButton(chip_label(key))
             b.setObjectName("chip")
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
@@ -332,33 +335,59 @@ class TaskWidget(QWidget):
 
     def _init_info_pages(self) -> None:
         sp = self.signin_page
-        sp.title.setText("Your tasks, on your desktop")
-        sp.body.setText("Connect your Google account to see, check off and add Google Tasks right here.")
-        sp.primary.setText("Connect Google account")
         sp.primary.clicked.connect(self.backend.sign_in)
-        sp.secondary.setText("Copy sign-in link")
         sp.secondary.clicked.connect(self._copy_sign_in_link)
-        sp.tertiary.setText("Cancel")
         sp.tertiary.clicked.connect(self.backend.cancel_sign_in)
-        sp.foot.setText("Sign-in happens in your browser. This app never sees your password.")
 
         su = self.setup_page
-        su.title.setText("One more step")
-        su.body.setText("This build doesn't include a Google OAuth client. Choose the client_secret.json "
-                        "you created in Google Cloud Console.")
-        su.primary.setText("Choose client_secret.json…")
         su.primary.clicked.connect(self._choose_client_file)
-        su.secondary.setText("How do I get one?")
         su.secondary.clicked.connect(lambda: webbrowser.open(REPO_URL + "#build-from-source"))
         su.tertiary.hide()
-        su.foot.setText("The file stays on this computer.")
+        self._retranslate_info_pages()
+
+    def _retranslate_info_pages(self) -> None:
+        waiting = self.backend.state == "signing_in"
+        sp = self.signin_page
+        sp.title.setText(tr("signin.title"))
+        sp.body.setText(tr("signin.body_waiting") if waiting else tr("signin.body"))
+        sp.primary.setText(tr("signin.primary"))
+        sp.secondary.setText(tr("signin.copy_link"))
+        sp.tertiary.setText(tr("signin.cancel"))
+        sp.foot.setText(tr("signin.foot"))
+
+        su = self.setup_page
+        su.title.setText(tr("setup.title"))
+        su.body.setText(tr("setup.body"))
+        su.primary.setText(tr("setup.primary"))
+        su.secondary.setText(tr("setup.secondary"))
+        su.foot.setText(tr("setup.foot"))
+
+    def _retranslate_ui(self) -> None:
+        self.filter_btn.setToolTip(tr("header.filter_tip"))
+        self.refresh_btn.setToolTip(tr("header.refresh_tip"))
+        self.more_btn.setToolTip(tr("header.menu_tip"))
+        self.search.setPlaceholderText(tr("header.search_ph"))
+        for key, b in self.chips.items():
+            b.setText(chip_label(key))
+            b.updateGeometry()
+        self.filter_bar.updateGeometry()
+        self._retranslate_info_pages()
 
     # ================================================================== theme & native window
     def apply_theme(self) -> None:
         self.pal = p = palette_for(self.s.theme)
+        zh = is_zh()
         app = QApplication.instance()
+        app.setFont(app_font(zh=zh))
         app.setPalette(qpalette(p))
-        app.setStyleSheet(stylesheet(p))
+        app.setStyleSheet(stylesheet(p, zh=zh))
+        sub_f = app.font()
+        sub_f.setPointSizeF(sub_f.pointSizeF() * (0.90 if zh else 0.88))
+        self.subtitle.setFont(sub_f)
+        for page in (self.signin_page, self.setup_page):
+            foot_f = app.font()
+            foot_f.setPointSizeF(foot_f.pointSizeF() * (0.90 if zh else 0.88))
+            page.foot.setFont(foot_f)
         for b in (self.filter_btn, self.refresh_btn, self.more_btn, self.sort_btn):
             b.set_palette(p)
         self.toast.set_palette(p)
@@ -369,6 +398,7 @@ class TaskWidget(QWidget):
                                    f"{p.divider.blue()},{p.divider.alpha()});")
         if self.isVisible():
             winfx.style_frame(int(self.winId()), p.dark, rounded=True)
+        self._retranslate_ui()
         self.update()
         self.render()
 
@@ -500,8 +530,7 @@ class TaskWidget(QWidget):
             sp.primary.setVisible(not waiting)
             sp.secondary.setVisible(waiting)
             sp.tertiary.setVisible(waiting)
-            sp.body.setText("Finish signing in in your browser, then come back here." if waiting else
-                            "Connect your Google account to see, check off and add Google Tasks right here.")
+            sp.body.setText(tr("signin.body_waiting") if waiting else tr("signin.body"))
         ready = state == "ready"
         self.filter_btn.setVisible(ready)
         self.refresh_btn.setVisible(ready)
@@ -511,10 +540,12 @@ class TaskWidget(QWidget):
     def _copy_sign_in_link(self) -> None:
         if self.backend.sign_in_url:
             QGuiApplication.clipboard().setText(self.backend.sign_in_url)
-            self.toast.show_message("Link copied. Paste it into your browser.")
+            self.toast.show_message(tr("signin.link_copied"))
 
     def _choose_client_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Choose OAuth client file", "", "JSON files (*.json)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("setup.file_dialog_title"), "", tr("setup.file_filter")
+        )
         if path:
             self.backend.install_client(path)
 
@@ -585,29 +616,28 @@ class TaskWidget(QWidget):
         self.list_btn.setIcon(icons.icon("chevron-down", self.pal.text2, 14, 2.0))
         lists = self._visible_lists()
         all_mode = self.s.current_list == ALL_LISTS or len(lists) != 1
-        self.list_btn.setText("All lists" if all_mode and len(self.backend.lists) > 1
-                              else (lists[0].title if lists else "Tasks"))
+        self.list_btn.setText(tr("header.all_lists") if all_mode and len(self.backend.lists) > 1
+                              else (lists[0].title if lists else tr("header.tasks_fallback")))
         n_open = sum(1 for l in lists for t in self.backend.tasks.get(l.id, []) if not t.done)
-        bits = [self._today_text(), f"{n_open} open"]
+        bits = [self._today_text(), tr("header.open_count", n=n_open)]
         if self.backend.offline:
-            bits.append("offline")
+            bits.append(tr("header.offline"))
         self.subtitle.setText("  ·  ".join(bits))
         target = self._target_list()
         self.add_input.setPlaceholderText(
-            f"Add a task to {target.title}" if target and all_mode and len(self.backend.lists) > 1
-            else "Add a task")
+            tr("header.add_to_list", title=target.title) if target and all_mode and len(self.backend.lists) > 1
+            else tr("header.add_task"))
         self.filter_btn.set_badge(self._filters_active())
         self.filter_btn.setChecked(self.s.filter_open)
         for key, b in self.chips.items():
             b.setChecked(key == self.s.chip)
         self.sort_btn.setChecked(self.s.sort == "date")
-        self.sort_btn.setToolTip("Sorted by due date (click for your order)" if self.s.sort == "date"
-                                 else "Your order (click to sort by due date)")
+        self.sort_btn.setToolTip(tr("header.sort_by_date_tip") if self.s.sort == "date"
+                                 else tr("header.sort_my_order_tip"))
 
     @staticmethod
     def _today_text() -> str:
-        d = date.today()
-        return f"{d.strftime('%a')}, {d.strftime('%b')} {d.day}"
+        return format_today(date.today())
 
     def _set_editing(self, on: bool) -> None:
         self._editing = max(0, self._editing + (1 if on else -1))
@@ -653,7 +683,7 @@ class TaskWidget(QWidget):
 
         if completed:
             completed.sort(key=lambda x: x[0].completed, reverse=True)
-            btn = QPushButton(f"  Completed  ({len(completed)})")
+            btn = QPushButton(tr("completed.header", n=len(completed)))
             btn.setObjectName("section")
             btn.setCursor(Qt.PointingHandCursor)
             btn.setIcon(icons.icon("chevron-down" if self.s.completed_open else "chevron-right",
@@ -668,13 +698,14 @@ class TaskWidget(QWidget):
         QTimer.singleShot(0, lambda: bar.setValue(pos))
 
     def _section(self, tl: TaskList, count: int) -> QWidget:
-        b = QPushButton(f"{tl.title.upper()}   {count}")
+        title = tl.title if is_zh() else tl.title.upper()
+        b = QPushButton(f"{title}   {count}")
         b.setObjectName("section")
         b.setCursor(Qt.PointingHandCursor)
-        b.setToolTip(f"Show only {tl.title}")
+        b.setToolTip(tr("section.show_only", title=tl.title))
         f = b.font()
-        f.setPointSizeF(f.pointSizeF() * 0.85)
-        f.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 106)
+        f.setPointSizeF(f.pointSizeF() * (0.90 if is_zh() else 0.85))
+        f.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 102 if is_zh() else 106)
         b.setFont(f)
         b.setStyleSheet("padding-top: 10px;")
         b.clicked.connect(lambda: self.select_list(tl.id))
@@ -685,11 +716,11 @@ class TaskWidget(QWidget):
         lay = QVBoxLayout(w)
         lay.setContentsMargins(10, 36, 10, 10)
         lay.setSpacing(4)
-        t = QLabel("No matching tasks" if self._filters_active() else "All caught up")
+        t = QLabel(tr("empty.no_match_title") if self._filters_active() else tr("empty.caught_up_title"))
         t.setObjectName("emptyTitle")
         t.setAlignment(Qt.AlignCenter)
-        s = QLabel("Try a different filter or search." if self._filters_active()
-                   else ("Add a task above to get started." if has_lists else "Loading your lists…"))
+        s = QLabel(tr("empty.no_match_sub") if self._filters_active()
+                   else (tr("empty.caught_up_sub") if has_lists else tr("empty.loading_sub")))
         s.setProperty("role", "muted")
         s.setAlignment(Qt.AlignCenter)
         lay.addWidget(t)
@@ -743,13 +774,13 @@ class TaskWidget(QWidget):
         if not text:
             return
         if target is None:
-            self.toast.show_message("No task list yet. Try refreshing.", "error")
+            self.toast.show_message(tr("toast.no_list"), "error")
             return
         due = date.today() if self.s.chip == "today" else None
         self.backend.add_task(target.id, text, due=due)
         self.add_input.clear()
         if self.s.chip in ("upcoming", "overdue") or (self._query and self._query.casefold() not in text.casefold()):
-            self.toast.show_message(f"Added to {target.title}")
+            self.toast.show_message(tr("toast.added_to", title=target.title))
 
     def _toggle(self, task: Task, done: bool) -> None:
         # let the check mark show for a moment before the row moves
@@ -757,7 +788,8 @@ class TaskWidget(QWidget):
 
     def _delete(self, task: Task) -> None:
         self.backend.delete_task(task)
-        self.toast.show_message("Task deleted", action="Undo", callback=lambda: self.backend.restore_task(task))
+        self.toast.show_message(tr("toast.deleted"), action=tr("toast.undo"),
+                                callback=lambda: self.backend.restore_task(task))
 
     def _due_menu(self, task: Task, pos: QPoint) -> None:
         m = DateMenu(self.pal, task.due, self)
@@ -768,21 +800,21 @@ class TaskWidget(QWidget):
     def _task_menu(self, task: Task, pos: QPoint) -> None:
         p = self.pal
         m = Menu(parent=self)
-        m.item("Edit details…", lambda: self.edit_task(task), "edit", p)
+        m.item(tr("menu.edit_details"), lambda: self.edit_task(task), "edit", p)
         if not task.done:
             dm = DateMenu(p, task.due, m)
             dm.setIcon(icons.icon("calendar", p.text2))
             dm.picked.connect(lambda d: self.backend.set_due(task, d))
             m.addMenu(dm)
             if not task.parent:
-                m.item("Add subtask", lambda: self._start_subtask(task), "subtask", p)
-            m.item("Rename", lambda: self._rename(task), "blank", p)
-        m.item("Mark not done" if task.done else "Mark done",
+                m.item(tr("menu.add_subtask"), lambda: self._start_subtask(task), "subtask", p)
+            m.item(tr("menu.rename"), lambda: self._rename(task), "blank", p)
+        m.item(tr("check.mark_undone") if task.done else tr("check.mark_done"),
                lambda: self.backend.set_done(task, not task.done), "check", p)
         if task.web_link:
-            m.item("Open in Google Tasks", lambda: webbrowser.open(task.web_link), "external", p)
+            m.item(tr("menu.open_google"), lambda: webbrowser.open(task.web_link), "external", p)
         m.addSeparator()
-        m.item("Delete", lambda: self._delete(task), "trash", p)
+        m.item(tr("menu.delete"), lambda: self._delete(task), "trash", p)
         self._menu = m
         m.popup(pos)
 
@@ -815,7 +847,8 @@ class TaskWidget(QWidget):
         self.render()
 
     def _new_list(self) -> None:
-        dlg = PromptDialog("New list", "List name", "Create", self.pal, self)
+        dlg = PromptDialog(tr("prompt.new_list_title"), tr("prompt.new_list_ph"),
+                           tr("prompt.new_list_ok"), self.pal, self)
         dlg.center_on(self)
         if dlg.exec() and dlg.text:
             self.backend.add_list(dlg.text, on_done=lambda tl: self.select_list(tl.id))
@@ -825,14 +858,15 @@ class TaskWidget(QWidget):
         p = self.pal
         m = Menu(parent=self)
         if len(self.backend.lists) > 1:
-            m.option("All lists", self.s.current_list == ALL_LISTS, lambda: self.select_list(ALL_LISTS), p)
+            m.option(tr("header.all_lists"), self.s.current_list == ALL_LISTS,
+                     lambda: self.select_list(ALL_LISTS), p)
             m.addSeparator()
         current = self._visible_lists()
         single = current[0].id if len(current) == 1 else None
         for tl in self.backend.lists:
             m.option(tl.title, tl.id == single, lambda lid=tl.id: self.select_list(lid), p)
         m.addSeparator()
-        m.item("New list…", self._new_list, "plus", p)
+        m.item(tr("menu.new_list"), self._new_list, "plus", p)
         self._menu = m
         m.popup(self.list_btn.mapToGlobal(QPoint(0, self.list_btn.height() + 2)))
 
@@ -840,44 +874,59 @@ class TaskWidget(QWidget):
         p, s = self.pal, self.s
         m = Menu(parent=self)
 
-        theme = m.submenu("Theme", "palette", p)
-        for key, label in (("dark", "Dark"), ("light", "Light"), ("system", "Match Windows")):
+        theme = m.submenu(tr("menu.theme"), "palette", p)
+        for key, label in (("dark", tr("menu.theme_dark")), ("light", tr("menu.theme_light")),
+                           ("system", tr("menu.theme_system"))):
             theme.option(label, s.theme == key, lambda k=key: self._set("theme", k, theme=True), p)
 
-        glass = m.submenu("Glass", "glass", p)
-        for key, label in GLASS_LABELS:
+        glass = m.submenu(tr("menu.glass"), "glass", p)
+        for key, label in glass_labels():
             glass.option(label, s.glass == key, lambda k=key: self._set("glass", k), p)
         if winfx.IS_WINDOWS:
             glass.addSeparator()
-            glass.option("Blur background", s.blur, lambda: self._set("blur", not s.blur, native=True), p)
+            glass.option(tr("menu.blur"), s.blur, lambda: self._set("blur", not s.blur, native=True), p)
 
-        place = m.submenu("Placement", "layers", p)
-        place.option("On desktop", s.layer == "desktop", lambda: self.set_layer("desktop"), p)
-        place.option("Always on top", s.layer == "top", lambda: self.set_layer("top"), p)
+        lang_menu = m.submenu(tr("menu.language"), "info", p)
+        for key, label in language_options():
+            lang_menu.option(label, s.language == key, lambda k=key: self._set_language(k), p)
+
+        place = m.submenu(tr("menu.placement"), "layers", p)
+        place.option(tr("menu.on_desktop"), s.layer == "desktop", lambda: self.set_layer("desktop"), p)
+        place.option(tr("menu.on_top"), s.layer == "top", lambda: self.set_layer("top"), p)
         place.addSeparator()
-        place.option("Lock position", s.locked, lambda: self._set("locked", not s.locked), p)
-        place.item("Reset position", self._reset_position, "blank", p)
+        place.option(tr("menu.lock_pos"), s.locked, lambda: self._set("locked", not s.locked), p)
+        place.item(tr("menu.reset_pos"), self._reset_position, "blank", p)
 
-        every = m.submenu("Refresh every", "clock", p)
+        every = m.submenu(tr("menu.refresh_every"), "clock", p)
         for mins in (1, 5, 15, 30):
-            every.option(f"{mins} minute{'s' if mins > 1 else ''}", s.refresh_minutes == mins,
+            every.option(refresh_minutes_label(mins), s.refresh_minutes == mins,
                          lambda n=mins: self._set_refresh(n), p)
 
         if winfx.startup_supported():
             on = winfx.startup_enabled()
-            m.option("Start with Windows", on, lambda: self._set_startup(not on), p)
+            m.option(tr("menu.startup"), on, lambda: self._set_startup(not on), p)
         m.addSeparator()
         if self.backend.state == "ready":
-            m.item("Open Google Tasks", lambda: webbrowser.open("https://tasks.google.com/"), "external", p)
-        m.item("Hide widget", self._hide, "blank", p)
+            m.item(tr("menu.open_tasks"), lambda: webbrowser.open("https://tasks.google.com/"), "external", p)
+        m.item(tr("menu.hide"), self._hide, "blank", p)
         if self.backend.state == "ready" and not self.backend.demo:
-            m.item("Sign out", self.backend.sign_out, "logout", p)
+            m.item(tr("menu.sign_out"), self.backend.sign_out, "logout", p)
         m.addSeparator()
-        m.item(f"About {APP_NAME} {__version__}", lambda: webbrowser.open(REPO_URL), "info", p)
-        m.item("Quit", self.quitRequested.emit, "power", p)
+        m.item(tr("menu.about", app=APP_NAME, version=__version__), lambda: webbrowser.open(REPO_URL), "info", p)
+        m.item(tr("menu.quit"), self.quitRequested.emit, "power", p)
         self._menu = m
         m.popup(self.more_btn.mapToGlobal(QPoint(self.more_btn.width() - m.sizeHint().width(),
                                                  self.more_btn.height() + 2)))
+
+    def _set_language(self, lang: str) -> None:
+        if lang == self.s.language:
+            return
+        self.s.language = lang
+        resolved = resolve_language(lang)
+        set_language(resolved)
+        self._save()
+        self.languageChanged.emit(resolved)
+        self.apply_theme()
 
     def _set(self, key: str, value, theme: bool = False, native: bool = False) -> None:
         setattr(self.s, key, value)
@@ -896,7 +945,7 @@ class TaskWidget(QWidget):
         try:
             winfx.set_startup(on)
         except OSError as e:
-            self.toast.show_message(f"Couldn't change startup setting: {e}", "error")
+            self.toast.show_message(tr("toast.startup_err", err=e), "error")
 
     def set_layer(self, layer: str) -> None:
         if layer == self.s.layer:

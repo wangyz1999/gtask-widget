@@ -25,6 +25,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import Request, urlopen
 
+from .i18n import tr
 from .storage import data_dir, read_secure_json, write_secure_json
 
 log = logging.getLogger(__name__)
@@ -105,9 +106,9 @@ def install_client_config(src: str | Path) -> ClientConfig:
     try:
         cfg = _parse_client_json(json.loads(Path(src).read_text("utf-8")))
     except (OSError, ValueError, AttributeError) as e:
-        raise AuthError(f"Couldn't read that file: {e}") from e
+        raise AuthError(tr("auth.read_client_err", err=e)) from e
     if not cfg:
-        raise AuthError("That file doesn't look like a Google OAuth client (no client_id).")
+        raise AuthError(tr("auth.bad_client"))
     shutil.copyfile(src, user_client_path())
     cfg.source = str(user_client_path())
     return cfg
@@ -165,15 +166,15 @@ def _post_form(url: str, data: dict) -> dict:
         body["_status"] = e.code
         return body
     except (URLError, OSError) as e:
-        raise AuthNetworkError(f"Can't reach Google ({getattr(e, 'reason', e)})") from e
+        raise AuthNetworkError(tr("api.offline", reason=getattr(e, "reason", e))) from e
 
 
 # --------------------------------------------------------------------------- browser pages
 
-_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>GTask Widget</title>
+_PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><title>GTask Widget</title>
 <style>
   body{{margin:0;height:100vh;display:grid;place-items:center;background:#0f1115;color:#e8eaed;
-       font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}}
+       font:15px/1.6 "Google Sans","Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei UI",system-ui,sans-serif}}
   .card{{text-align:center;padding:40px 48px;border-radius:16px;background:#1a1d24;
         border:1px solid #2a2e37;max-width:380px}}
   .mark{{width:44px;height:44px;border-radius:50%;margin:0 auto 16px;display:grid;place-items:center;
@@ -182,14 +183,17 @@ _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>GTask Widget<
 </style></head><body><div class="card"><div class="mark">{mark}</div>
 <h1>{title}</h1><p>{body}</p></div></body></html>"""
 
-SUCCESS_PAGE = _PAGE.format(color="#8ab4f8", mark="&#10003;", title="You're signed in",
-                            body="You can close this tab. Your tasks are loading in the widget.")
+
+def _success_page() -> str:
+    return _PAGE.format(lang=tr("auth.page.lang"), color="#8ab4f8", mark="&#10003;",
+                        title=tr("auth.page.ok_title"), body=tr("auth.page.ok_body"))
 
 
 def _error_page(msg: str) -> str:
     import html
-    return _PAGE.format(color="#f28b82", mark="!", title="Sign-in didn't finish",
-                        body=html.escape(msg) + "<br>Go back to the widget and try again.")
+    return _PAGE.format(lang=tr("auth.page.lang"), color="#f28b82", mark="!",
+                        title=tr("auth.page.err_title"),
+                        body=html.escape(msg) + tr("auth.page.err_suffix"))
 
 
 # --------------------------------------------------------------------------- session
@@ -211,7 +215,7 @@ class Auth:
     def access_token(self) -> str:
         with self._lock:
             if self.creds is None:
-                raise ReauthRequired("Not signed in")
+                raise ReauthRequired(tr("auth.not_signed_in"))
             if self.creds.expired:
                 self._refresh_locked()
             return self.creds.access_token
@@ -219,7 +223,7 @@ class Auth:
     def force_refresh(self) -> None:
         with self._lock:
             if self.creds is None:
-                raise ReauthRequired("Not signed in")
+                raise ReauthRequired(tr("auth.not_signed_in"))
             self._refresh_locked()
 
     def _refresh_locked(self) -> None:
@@ -237,8 +241,8 @@ class Auth:
                 log.warning("Refresh token rejected (%s); sign-in required", err)
                 self.creds = None
                 self.store.clear()
-                raise ReauthRequired("Your Google sign-in expired. Please sign in again.")
-            raise AuthError(f"Couldn't refresh sign-in: {tok.get('error_description', err)}")
+                raise ReauthRequired(tr("auth.expired"))
+            raise AuthError(tr("auth.refresh_failed", err=tok.get("error_description", err)))
         self.creds.access_token = tok["access_token"]
         self.creds.expiry = time.time() + int(tok.get("expires_in", 3600))
         if tok.get("refresh_token"):
@@ -268,14 +272,14 @@ class Auth:
                     return
                 q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
                 if q.get("state") != state:
-                    page = _error_page("The sign-in response didn't match this request.")
+                    page = _error_page(tr("auth.state_mismatch"))
                     result.setdefault("error", "state_mismatch")
                 elif "error" in q:
                     result["error"] = q["error"]
-                    page = _error_page("Access was not granted." if q["error"] == "access_denied" else q["error"])
+                    page = _error_page(tr("auth.access_denied") if q["error"] == "access_denied" else q["error"])
                 elif "code" in q:
                     result["code"] = q["code"]
-                    page = SUCCESS_PAGE
+                    page = _success_page()
                 else:
                     self.send_response(400)
                     self.end_headers()
@@ -311,17 +315,17 @@ class Auth:
             deadline = time.monotonic() + timeout
             while not result:
                 if cancel.is_set():
-                    raise SignInCancelled("Sign-in cancelled")
+                    raise SignInCancelled(tr("auth.cancelled"))
                 if time.monotonic() > deadline:
-                    raise AuthError("Sign-in timed out. Please try again.")
+                    raise AuthError(tr("auth.timeout"))
                 server.handle_request()
         finally:
             server.server_close()
 
         if "error" in result:
             if result["error"] == "access_denied":
-                raise AuthError("Access was not granted.")
-            raise AuthError(f"Sign-in failed: {result['error']}")
+                raise AuthError(tr("auth.access_denied"))
+            raise AuthError(tr("auth.failed", err=result["error"]))
 
         data = {
             "code": result["code"],
@@ -334,11 +338,11 @@ class Auth:
             data["client_secret"] = self.client.client_secret
         tok = _post_form(TOKEN_URI, data)
         if "access_token" not in tok:
-            raise AuthError(f"Sign-in failed: {tok.get('error_description') or tok.get('error')}")
+            raise AuthError(tr("auth.failed", err=tok.get("error_description") or tok.get("error")))
         if SCOPE not in tok.get("scope", SCOPE).split():
-            raise AuthError("Permission to view and edit your tasks wasn't granted.")
+            raise AuthError(tr("auth.no_scope"))
         if not tok.get("refresh_token"):
-            raise AuthError("Google didn't return a refresh token. Please try again.")
+            raise AuthError(tr("auth.no_refresh_token"))
         creds = Credentials(
             access_token=tok["access_token"],
             refresh_token=tok["refresh_token"],

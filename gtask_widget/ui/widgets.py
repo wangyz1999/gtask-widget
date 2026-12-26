@@ -5,12 +5,13 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Callable
 
-from PySide6.QtCore import (QDate, QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, QTimer,
+from PySide6.QtCore import (QDate, QEasingCurve, QLocale, QPropertyAnimation, QRectF, QSize, Qt, QTimer,
                             Signal)
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QTextCharFormat
 from PySide6.QtWidgets import (QAbstractButton, QCalendarWidget, QGraphicsOpacityEffect, QHBoxLayout,
                                QLabel, QMenu, QPushButton, QToolButton, QWidget, QWidgetAction)
 
+from ..i18n import format_next_week, is_zh, tr
 from ..models import next_weekday
 from . import icons
 from .theme import Palette
@@ -95,7 +96,7 @@ class CheckCircle(QAbstractButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setAttribute(Qt.WA_Hover)
         self.setFocusPolicy(Qt.NoFocus)
-        self.setToolTip("Mark not done" if done else "Mark done")
+        self.setToolTip(tr("check.mark_undone") if done else tr("check.mark_done"))
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
@@ -186,19 +187,21 @@ class DateMenu(Menu):
     picked = Signal(object)  # date | None
 
     def __init__(self, pal: Palette, current: date | None, parent=None, allow_clear: bool = True):
-        super().__init__("Due date", parent)
+        super().__init__(tr("date.menu_title"), parent)
         today = date.today()
-        self.item("Today", lambda: self.picked.emit(today), "calendar", pal)
-        self.item("Tomorrow", lambda: self.picked.emit(today + timedelta(days=1)), "blank", pal)
+        self.item(tr("date.today"), lambda: self.picked.emit(today), "calendar", pal)
+        self.item(tr("date.tomorrow"), lambda: self.picked.emit(today + timedelta(days=1)), "blank", pal)
         mon = next_weekday(today, 0)
-        self.item(f"Next week ({mon.strftime('%a')}, {mon.strftime('%b')} {mon.day})",
-                  lambda: self.picked.emit(mon), "blank", pal)
+        self.item(format_next_week(mon), lambda: self.picked.emit(mon), "blank", pal)
         self.addSeparator()
         cal = QCalendarWidget()
+        zh = is_zh()
+        cal.setLocale(QLocale(QLocale.Language.Chinese, QLocale.Country.China) if zh
+                      else QLocale(QLocale.Language.English, QLocale.Country.UnitedStates))
         cal.setGridVisible(False)
         cal.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
         cal.setHorizontalHeaderFormat(QCalendarWidget.SingleLetterDayNames)
-        cal.setFirstDayOfWeek(Qt.Sunday)
+        cal.setFirstDayOfWeek(Qt.Monday if zh else Qt.Sunday)
         fmt = QTextCharFormat()
         fmt.setForeground(pal.text)
         for day in (Qt.Saturday, Qt.Sunday):
@@ -212,14 +215,14 @@ class DateMenu(Menu):
             btn = cal.findChild(QToolButton, obj)
             if btn:
                 btn.setIcon(icons.icon(name, pal.text2))
-        cal.setFixedSize(236, 200)
+        cal.setFixedSize(256 if zh else 236, 212 if zh else 200)
         cal.clicked.connect(lambda qd: self.picked.emit(date(qd.year(), qd.month(), qd.day())))
         wa = QWidgetAction(self)
         wa.setDefaultWidget(cal)
         self.addAction(wa)
         if allow_clear and current:
             self.addSeparator()
-            self.item("Remove date", lambda: self.picked.emit(None), "close", pal)
+            self.item(tr("date.remove"), lambda: self.picked.emit(None), "close", pal)
         self.picked.connect(lambda _d: self.close())
 
 

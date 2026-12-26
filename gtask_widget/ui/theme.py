@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QPalette
+
+from ..i18n import glass_label
 
 
 def _c(r, g, b, a=255) -> QColor:
@@ -88,7 +90,22 @@ GLASS = {
     "balanced": (120, 190),
     "solid": (190, 230),
 }
-GLASS_LABELS = [("clear", "Clear"), ("balanced", "Balanced"), ("solid", "Frosted")]
+
+
+def glass_labels() -> list[tuple[str, str]]:
+    return [(k, glass_label(k)) for k in ("clear", "balanced", "solid")]
+
+
+def app_font(zh: bool = False) -> QFont:
+    font = QFont()
+    if zh:
+        font.setFamilies(["Google Sans", "Noto Sans SC", "Microsoft YaHei UI", "PingFang SC", "Arial"])
+        font.setPointSizeF(10.0)
+        font.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+    else:
+        font.setFamilies(["Segoe UI Variable Text", "Segoe UI", "Inter", "Helvetica Neue", "Arial"])
+        font.setPointSizeF(9.75)
+    return font
 
 
 def system_prefers_dark() -> bool:
@@ -144,21 +161,27 @@ def qpalette(p: Palette) -> QPalette:
     return qp
 
 
-def stylesheet(p: Palette) -> str:
+def stylesheet(p: Palette, zh: bool = False) -> str:
     accent_soft = QColor(p.accent)
     accent_soft.setAlpha(140)
     accent_hover = p.accent.lighter(110) if p.dark else p.accent.darker(110)
     solid_menu = QColor(p.menu)
     solid_menu.setAlpha(255)
+    sec_size = "8.5pt" if zh else "8pt"
+    sec_track = "0.4px" if zh else "0.6px"
+    chip_size = "8.75pt" if zh else "8.5pt"
+    chip_radius = "12px" if zh else "11px"
+    # GDI snaps font-weight >= 600 on NotoSansSC-VF.ttf to heavy/faux bold; 500 keeps strokes crisp.
+    semi = "500" if zh else "600"
     return f"""
 QWidget {{ color: {css(p.text)}; }}
 QLabel {{ background: transparent; }}
 QLabel[role="secondary"] {{ color: {css(p.text2)}; }}
 QLabel[role="muted"] {{ color: {css(p.text3)}; }}
-QLabel#sectionLabel {{ color: {css(p.text3)}; font-size: 8pt; font-weight: 600; letter-spacing: 0.6px; }}
+QLabel#sectionLabel {{ color: {css(p.text3)}; font-size: {sec_size}; font-weight: {semi}; letter-spacing: {sec_track}; }}
 QLabel#taskTitle[done="true"] {{ color: {css(p.text3)}; }}
-QLabel#emptyTitle {{ font-size: 11pt; font-weight: 600; }}
-QLabel#signInTitle {{ font-size: 12.5pt; font-weight: 600; }}
+QLabel#emptyTitle {{ font-size: 11pt; font-weight: {semi}; }}
+QLabel#signInTitle {{ font-size: 12.5pt; font-weight: {semi}; }}
 
 QLineEdit, QPlainTextEdit {{
     background: {css(p.field)}; border: 1px solid transparent; border-radius: 8px;
@@ -172,23 +195,23 @@ QLineEdit#inlineEdit {{ padding: 2px 6px; border-radius: 6px; }}
 
 QPushButton {{ border: 1px solid transparent; background: transparent; color: {css(p.text)}; }}
 QPushButton#chip {{
-    background: {css(p.chip)}; color: {css(p.text2)}; border-radius: 11px;
-    padding: 3px 9px; font-size: 8.5pt;
+    background: {css(p.chip)}; color: {css(p.text2)}; border-radius: {chip_radius};
+    padding: 3px 9px; font-size: {chip_size};
 }}
 QPushButton#chip:hover {{ background: {css(p.press)}; color: {css(p.text)}; }}
-QPushButton#chip:checked {{ background: {css(p.chip_on)}; color: {css(p.chip_on_text)}; font-weight: 600; }}
+QPushButton#chip:checked {{ background: {css(p.chip_on)}; color: {css(p.chip_on_text)}; font-weight: {semi}; }}
 QPushButton#primary {{
     background: {css(p.accent)}; color: {css(p.on_accent)}; border-radius: 16px;
-    padding: 7px 18px; font-weight: 600;
+    padding: 7px 18px; font-weight: {semi};
 }}
 QPushButton#primary:hover {{ background: {css(accent_hover)}; }}
 QPushButton#ghost {{ color: {css(p.text2)}; border-radius: 8px; padding: 6px 12px; }}
 QPushButton#ghost:hover {{ background: {css(p.hover)}; color: {css(p.text)}; }}
 QPushButton#danger {{ color: {css(p.danger)}; border-radius: 8px; padding: 6px 12px; }}
 QPushButton#danger:hover {{ background: {css(p.hover)}; }}
-QPushButton#section {{ color: {css(p.text2)}; text-align: left; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: 9pt; }}
+QPushButton#section {{ color: {css(p.text2)}; text-align: left; padding: 6px 10px; border-radius: 8px; font-weight: {semi}; font-size: 9pt; }}
 QPushButton#section:hover {{ background: {css(p.hover)}; color: {css(p.text)}; }}
-QPushButton#listButton {{ text-align: left; padding: 2px 4px; border-radius: 6px; font-size: 12.5pt; font-weight: 600; }}
+QPushButton#listButton {{ text-align: left; padding: 2px 4px; border-radius: 6px; font-size: 12.5pt; font-weight: {semi}; }}
 QPushButton#listButton:hover {{ background: {css(p.hover)}; }}
 
 QScrollArea {{ background: transparent; border: none; }}
@@ -219,7 +242,7 @@ QDialog#editDialog {{ background: transparent; }}
 QCalendarWidget QWidget#qt_calendar_navigationbar {{ background: transparent; }}
 QCalendarWidget QToolButton {{
     color: {css(p.text)}; background: transparent; border: 1px solid transparent; border-radius: 6px;
-    padding: 4px 6px; font-weight: 600;
+    padding: 4px 6px; font-weight: {semi};
 }}
 QCalendarWidget QToolButton:hover {{ background: {css(p.hover)}; }}
 QCalendarWidget QToolButton::menu-indicator {{ image: none; width: 0; }}

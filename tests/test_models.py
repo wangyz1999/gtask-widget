@@ -1,5 +1,7 @@
 from datetime import date
 
+from gtask_widget.i18n import (_STRINGS, format_due_full, format_next_week, format_today,
+                               resolve_language, set_language)
 from gtask_widget.models import Task, arrange, due_label, due_to_api, next_weekday, parse_due
 
 TODAY = date(2026, 10, 3)  # a Saturday
@@ -19,12 +21,34 @@ def test_due_roundtrip_keeps_calendar_date():
 
 
 def test_due_labels():
+    set_language("zh")
+    assert due_label(TODAY, TODAY) == ("今天", "today")
+    assert due_label(date(2026, 10, 4), TODAY) == ("明天", "soon")
+    assert due_label(date(2026, 10, 2), TODAY) == ("昨天", "overdue")
+    assert due_label(date(2026, 10, 7), TODAY) == ("周三", "soon")
+    assert due_label(date(2026, 9, 20), TODAY) == ("9月20日", "overdue")
+    assert due_label(date(2027, 1, 5), TODAY) == ("2027年1月5日", "later")
+    assert format_today(TODAY) == "10月3日 周六"
+    assert format_due_full(TODAY) == "2026年10月3日 周六"
+    assert format_next_week(date(2026, 10, 5)) == "下周（10月5日 周一）"
+
+    set_language("en")
     assert due_label(TODAY, TODAY) == ("Today", "today")
     assert due_label(date(2026, 10, 4), TODAY) == ("Tomorrow", "soon")
     assert due_label(date(2026, 10, 2), TODAY) == ("Yesterday", "overdue")
     assert due_label(date(2026, 10, 7), TODAY) == ("Wed", "soon")
     assert due_label(date(2026, 9, 20), TODAY) == ("Sep 20", "overdue")
     assert due_label(date(2027, 1, 5), TODAY) == ("Jan 5, 2027", "later")
+
+
+def test_i18n_keys_complete_and_language_resolution(monkeypatch):
+    assert set(_STRINGS["zh"]) == set(_STRINGS["en"])
+    assert resolve_language("zh") == "zh"
+    assert resolve_language("en") == "en"
+    monkeypatch.setattr("gtask_widget.i18n.detect_system_language", lambda: "zh")
+    assert resolve_language("system") == "zh"
+    monkeypatch.setattr("gtask_widget.i18n.detect_system_language", lambda: "en")
+    assert resolve_language("system") == "en"
 
 
 def test_next_weekday():

@@ -8,6 +8,7 @@ from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
+from ..i18n import is_zh, tr
 from ..models import Task, due_label
 from . import icons
 from .theme import Palette, css
@@ -45,7 +46,7 @@ class TaskRow(QWidget):
         col.setContentsMargins(0, 1, 0, 0)
         col.setSpacing(1)
         self.col = col
-        self.title = QLabel(task.title or "Untitled")
+        self.title = QLabel(task.title or tr("task.untitled"))
         self.title.setObjectName("taskTitle")
         self.title.setWordWrap(True)
         self.title.setTextInteractionFlags(Qt.NoTextInteraction)
@@ -67,11 +68,11 @@ class TaskRow(QWidget):
         act.setSpacing(0)
         self._buttons = []
         if not task.done:
-            due_btn = IconButton("calendar", "Set due date", 24, 14)
+            due_btn = IconButton("calendar", tr("task.set_due_tip"), 24, 14)
             due_btn.clicked.connect(lambda: self.dueRequested.emit(
                 self.task, due_btn.mapToGlobal(QPoint(0, due_btn.height()))))
             self._buttons.append(due_btn)
-        del_btn = IconButton("trash", "Delete", 24, 14)
+        del_btn = IconButton("trash", tr("task.delete_tip"), 24, 14)
         del_btn.clicked.connect(lambda: self.deleteRequested.emit(self.task))
         self._buttons.append(del_btn)
         for b in self._buttons:
@@ -95,7 +96,7 @@ class TaskRow(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(5)
         small = self.font()
-        small.setPointSizeF(small.pointSizeF() * 0.86)
+        small.setPointSizeF(small.pointSizeF() * (0.90 if is_zh() else 0.86))
         if due:
             text, kind = due_label(due, today)
             color = {"overdue": pal.danger, "today": pal.accent}.get(kind, pal.text2)
@@ -195,7 +196,7 @@ class SubtaskInput(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(8 + depth * INDENT + 30, 3, 10, 3)
         self.edit = QLineEdit()
-        self.edit.setPlaceholderText("Subtask title, then Enter")
+        self.edit.setPlaceholderText(tr("task.subtask_ph"))
         self.edit.installEventFilter(self)
         self.edit.returnPressed.connect(self._submit)
         lay.addWidget(self.edit)

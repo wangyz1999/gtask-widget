@@ -13,6 +13,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from .auth import SSL_CONTEXT, Auth
+from .i18n import tr
 from .models import Task, TaskList
 
 log = logging.getLogger(__name__)
@@ -62,9 +63,9 @@ class TasksClient:
             except (ValueError, AttributeError):
                 msg = ""
             log.warning("%s %s -> %s %s", method, path, e.code, msg)
-            raise ApiError(e.code, msg or f"Google Tasks returned HTTP {e.code}") from e
+            raise ApiError(e.code, msg or tr("api.http_error", code=e.code)) from e
         except (URLError, TimeoutError, OSError) as e:
-            raise OfflineError(0, f"Can't reach Google ({getattr(e, 'reason', e)})") from e
+            raise OfflineError(0, tr("api.offline", reason=getattr(e, "reason", e))) from e
 
     def _paged(self, path: str, params: dict) -> list[dict]:
         items, token = [], None

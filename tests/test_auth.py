@@ -56,7 +56,7 @@ def test_sign_in_with_pkce(google, tmp_path):
     challenge = base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"].encode()).digest()).rstrip(b"=")
     assert challenge.decode() == seen["code_challenge"]
     assert form["code"] == "the-code" and form["redirect_uri"] == seen["redirect_uri"]
-    assert "signed in" in seen["page"]
+    assert "登录成功" in seen["page"] or "signed in" in seen["page"]
     # persisted, encrypted at rest on Windows
     assert TokenStore(tmp_path / "t.bin").load().refresh_token == "refresh-1"
 
@@ -72,7 +72,7 @@ def test_state_mismatch_rejected(google, tmp_path):
 def test_access_denied(google, tmp_path):
     a = Auth(ClientConfig("cid", None), TokenStore(tmp_path / "t.bin"))
     browser, _ = browser_that_consents(error="access_denied")
-    with pytest.raises(AuthError, match="not granted"):
+    with pytest.raises(AuthError, match="未授予访问权限|not granted"):
         a.sign_in(open_browser=browser, timeout=10)
 
 

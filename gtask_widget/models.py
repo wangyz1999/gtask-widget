@@ -6,6 +6,8 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 
+from .i18n import format_due_short
+
 
 @dataclass
 class TaskList:
@@ -84,19 +86,7 @@ def next_weekday(today: date, weekday: int = 0) -> date:
 
 def due_label(d: date, today: date) -> tuple[str, str]:
     """Short label and a kind: overdue | today | soon | later."""
-    delta = (d - today).days
-    if delta == 0:
-        return "Today", "today"
-    if delta == 1:
-        return "Tomorrow", "soon"
-    if delta == -1:
-        return "Yesterday", "overdue"
-    if 1 < delta < 7:
-        return d.strftime("%a"), "soon"
-    text = f"{d.strftime('%b')} {d.day}"
-    if d.year != today.year:
-        text += f", {d.year}"
-    return text, "overdue" if delta < 0 else "later"
+    return format_due_short(d, today)
 
 
 # --------------------------------------------------------------------------- filtering

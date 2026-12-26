@@ -22,6 +22,7 @@ from .api import ApiError, OfflineError, TasksClient
 from .auth import (Auth, AuthError, AuthNetworkError, ReauthRequired, SignInCancelled,
                    install_client_config, load_client_config)
 from .demo import DemoClient
+from .i18n import tr
 from .models import Task, TaskList, due_to_api
 from .storage import data_dir, read_secure_json, write_secure_json
 
@@ -169,13 +170,13 @@ class Backend(QObject):
         elif isinstance(e, (OfflineError, AuthNetworkError)):
             if not self.offline:
                 self.offline = True
-                self.message.emit("You're offline. Showing saved tasks.", "error")
+                self.message.emit(tr("backend.offline"), "error")
             self.changed.emit()
         elif isinstance(e, (ApiError, AuthError)):
             self.message.emit(str(e), "error")
         else:
             log.error("Unexpected error", exc_info=e)
-            self.message.emit(f"Something went wrong: {e}", "error")
+            self.message.emit(tr("backend.error", err=e), "error")
 
     def shutdown(self) -> None:
         if self._cancel_sign_in:

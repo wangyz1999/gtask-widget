@@ -123,6 +123,7 @@ class Settings:
     sort: str = "my"               # my | date
     completed_open: bool = False
     filter_open: bool = False
+    language: str = "system"       # system | zh | en
 
     @classmethod
     def path(cls) -> Path:

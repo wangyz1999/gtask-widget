@@ -9,6 +9,7 @@ from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
                                QVBoxLayout, QWidget)
 
+from ..i18n import format_due_full, tr
 from ..models import Task
 from . import icons
 from .theme import Palette, dialog_stylesheet
@@ -63,24 +64,24 @@ class EditDialog(GlassDialog):
         lay.setSpacing(10)
 
         top = QHBoxLayout()
-        cap = QLabel(list_name.upper() if list_name else "TASK")
+        cap = QLabel(list_name.upper() if list_name else tr("dialog.task_fallback"))
         cap.setObjectName("sectionLabel")
         top.addWidget(cap, 1)
-        close = IconButton("close", "Close (Esc)", 26, 14)
+        close = IconButton("close", tr("dialog.close_tip"), 26, 14)
         close.set_palette(pal)
         close.clicked.connect(self.reject)
         top.addWidget(close)
         lay.addLayout(top)
 
         self.title = QLineEdit(task.title)
-        self.title.setPlaceholderText("Title")
+        self.title.setPlaceholderText(tr("dialog.title_ph"))
         f = self.title.font()
         f.setPointSizeF(f.pointSizeF() * 1.12)
         self.title.setFont(f)
         lay.addWidget(self.title)
 
         self.notes = QPlainTextEdit(task.notes)
-        self.notes.setPlaceholderText("Add details")
+        self.notes.setPlaceholderText(tr("dialog.notes_ph"))
         self.notes.setFixedHeight(96)
         self.notes.setTabChangesFocus(True)
         lay.addWidget(self.notes)
@@ -93,7 +94,7 @@ class EditDialog(GlassDialog):
         self.due_btn.setIcon(icons.icon("calendar", pal.text2))
         self.due_btn.clicked.connect(self._pick_due)
         due_row.addWidget(self.due_btn)
-        self.clear_due = IconButton("close", "Remove date", 26, 12)
+        self.clear_due = IconButton("close", tr("dialog.remove_date_tip"), 26, 12)
         self.clear_due.set_palette(pal)
         self.clear_due.clicked.connect(lambda: self._set_due(None))
         due_row.addWidget(self.clear_due)
@@ -102,15 +103,15 @@ class EditDialog(GlassDialog):
         self._set_due(task.due)
 
         btns = QHBoxLayout()
-        delete = QPushButton("Delete")
+        delete = QPushButton(tr("dialog.delete"))
         delete.setObjectName("danger")
         delete.setCursor(Qt.PointingHandCursor)
         delete.clicked.connect(self._delete)
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(tr("dialog.cancel"))
         cancel.setObjectName("ghost")
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.clicked.connect(self.reject)
-        save = QPushButton("Save")
+        save = QPushButton(tr("dialog.save"))
         save.setObjectName("primary")
         save.setCursor(Qt.PointingHandCursor)
         save.setDefault(True)
@@ -125,7 +126,7 @@ class EditDialog(GlassDialog):
 
     def _set_due(self, d: date | None) -> None:
         self.due = d
-        self.due_btn.setText(f"  {d.strftime('%a')}, {d.strftime('%b')} {d.day}, {d.year}" if d else "  Add due date")
+        self.due_btn.setText(f"  {format_due_full(d)}" if d else tr("dialog.add_due"))
         self.clear_due.setVisible(d is not None)
 
     def _pick_due(self) -> None:
@@ -159,7 +160,7 @@ class PromptDialog(GlassDialog):
         lay.addWidget(self.edit)
         btns = QHBoxLayout()
         btns.addStretch(1)
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(tr("dialog.cancel"))
         cancel.setObjectName("ghost")
         cancel.clicked.connect(self.reject)
         ok = QPushButton(ok_text)

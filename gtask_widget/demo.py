@@ -6,6 +6,7 @@ import copy
 import itertools
 from datetime import date, datetime, timedelta, timezone
 
+from .i18n import tr
 from .models import Task, TaskList, next_weekday, parse_due
 
 
@@ -19,23 +20,27 @@ class DemoClient:
         d = timedelta
         self._ids = itertools.count(1)
         self._pos = itertools.count(1000)
-        self._lists = [TaskList("mine", "My Tasks"), TaskList("work", "Work"), TaskList("groceries", "Groceries")]
+        self._lists = [
+            TaskList("mine", tr("demo.list_mine")),
+            TaskList("work", tr("demo.list_work")),
+            TaskList("groceries", tr("demo.list_groceries")),
+        ]
         self._tasks: dict[str, list[Task]] = {l.id: [] for l in self._lists}
-        hike = self._add("mine", "Plan weekend hike", due=t, notes="Check trail conditions and parking")
-        self._add("mine", "Pack water filter", parent=hike)
-        self._add("mine", "Charge headlamp", parent=hike)
-        self._add("mine", "Call Mom", due=t + d(1))
-        self._add("mine", "Renew passport", due=t - d(3), notes="Photos are in the top drawer")
-        self._add("mine", "Read “The Pragmatic Programmer”")
-        self._add("mine", "Book dentist appointment", done=True)
-        self._add("work", "Review open pull requests", due=t)
-        self._add("work", "Draft Q4 roadmap", due=t + d(4), notes="Focus on onboarding metrics")
-        self._add("work", "Prepare slides for the Friday sync", due=next_weekday(t, 4))
-        self._add("work", "Reply to design feedback")
-        self._add("work", "Send weekly update", done=True)
-        for item in ("Oat milk", "Avocados", "Coffee beans", "Sourdough bread"):
-            self._add("groceries", item)
-        self._add("groceries", "Eggs", done=True)
+        hike = self._add("mine", tr("demo.t_hike"), due=t, notes=tr("demo.t_hike_notes"))
+        self._add("mine", tr("demo.t_filter"), parent=hike)
+        self._add("mine", tr("demo.t_lamp"), parent=hike)
+        self._add("mine", tr("demo.t_mom"), due=t + d(1))
+        self._add("mine", tr("demo.t_passport"), due=t - d(3), notes=tr("demo.t_passport_notes"))
+        self._add("mine", tr("demo.t_book"))
+        self._add("mine", tr("demo.t_dentist"), done=True)
+        self._add("work", tr("demo.t_pr"), due=t)
+        self._add("work", tr("demo.t_roadmap"), due=t + d(4), notes=tr("demo.t_roadmap_notes"))
+        self._add("work", tr("demo.t_slides"), due=next_weekday(t, 4))
+        self._add("work", tr("demo.t_design"))
+        self._add("work", tr("demo.t_weekly"), done=True)
+        for key in ("demo.g_milk", "demo.g_avocado", "demo.g_coffee", "demo.g_bread"):
+            self._add("groceries", tr(key))
+        self._add("groceries", tr("demo.g_eggs"), done=True)
 
     def _add(self, list_id, title, due=None, notes="", parent=None, done=False) -> str:
         tid = f"demo{next(self._ids)}"

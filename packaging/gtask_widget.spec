@@ -34,7 +34,15 @@ DROP = ("opengl32sw", "qt6pdf", "qt6quick", "qt6qml", "qt6virtualkeyboard", "qt6
         "qopensslbackend", "qschannelbackend", "qcertonlybackend", "qjpeg", "qwebp", "qtiff", "qtga",
         "qwbmp", "qicns", "qpdf")
 a.binaries = [b for b in a.binaries if not any(k in Path(b[0]).name.lower() for k in DROP)]
-a.datas = [d for d in a.datas if "/translations/" not in d[0].replace("\\", "/").lower()]
+
+# Keep only Simplified Chinese Qt base translations so standard edit menus & dialogs are localized.
+def _keep_data(dest: str) -> bool:
+    low = dest.replace("\\", "/").lower()
+    if "/translations/" not in low:
+        return True
+    return Path(low).name in ("qtbase_zh_cn.qm", "qt_zh_cn.qm")
+
+a.datas = [d for d in a.datas if _keep_data(d[0])]
 
 version_file = ROOT / "build" / "version_info.txt"
 version_file.parent.mkdir(exist_ok=True)
