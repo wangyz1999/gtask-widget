@@ -32,7 +32,7 @@ a = Analysis(
 # Trim Qt pieces a widgets-only app never loads (software OpenGL alone is ~20 MB).
 DROP = ("opengl32sw", "qt6pdf", "qt6quick", "qt6qml", "qt6virtualkeyboard", "qt6designer", "qdirect2d",
         "qopensslbackend", "qschannelbackend", "qcertonlybackend", "qjpeg", "qwebp", "qtiff", "qtga",
-        "qwbmp", "qicns", "qpdf")
+        "qwbmp", "qicns", "qpdf", "icuuc.dll", "icudt", "icuin")
 a.binaries = [b for b in a.binaries if not any(k in Path(b[0]).name.lower() for k in DROP)]
 a.datas = [d for d in a.datas if "/translations/" not in d[0].replace("\\", "/").lower()]
 

@@ -71,12 +71,11 @@ class IconButton(QAbstractButton):
         p.setPen(Qt.NoPen)
         p.drawRoundedRect(QRectF(self.rect()), 8, 8)
         color = self.pal.accent if self.isChecked() else (self.pal.text if self.underMouse() else self.pal.text2)
-        pm = icons.pixmap(self.name, color, self._icon_size)
-        s = self._icon_size
-        p.translate(self.width() / 2, self.height() / 2)
+        s = float(self._icon_size)
+        p.translate(self.width() / 2.0, self.height() / 2.0)
         if self._angle:
             p.rotate(self._angle)
-        p.drawPixmap(int(-s / 2), int(-s / 2), pm)
+        icons.render_svg(p, self.name, color, QRectF(-s / 2.0, -s / 2.0, s, s))
         p.resetTransform()
         if self._badge:
             p.setBrush(self.pal.accent)
@@ -136,7 +135,18 @@ class ElidedLabel(QLabel):
     def setText(self, text: str) -> None:  # noqa: N802 (Qt API)
         self._full = text
         super().setText(text)
-        self.setToolTip(text if len(text) > 40 else "")
+        self._sync_tooltip()
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._sync_tooltip()
+
+    def _sync_tooltip(self) -> None:
+        if not self._full:
+            self.setToolTip("")
+            return
+        overflow = self.fontMetrics().horizontalAdvance(self._full) > max(10, self.width())
+        self.setToolTip(self._full if overflow else "")
 
     def minimumSizeHint(self) -> QSize:
         return QSize(10, super().minimumSizeHint().height())
@@ -297,6 +307,13 @@ class Toast(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         bg = QColor(self.pal.menu)
         bg.setAlpha(245)
-        p.setBrush(bg)
-        p.setPen(QPen(self.pal.menu_edge, 1))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12)
+        rect = QRectF(self.rect())
+        path = QPainterPath()
+        path.addRoundedRect(rect, 12, 12)
+        p.fillPath(path, bg)
+        p.setClipPath(path)
+        pw = 1.0 / max(1.0, self.devicePixelRatioF())
+        inset = pw / 2.0
+        p.setPen(QPen(self.pal.menu_edge, pw))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), 12 - inset, 12 - inset)

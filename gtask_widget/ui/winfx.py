@@ -47,7 +47,7 @@ if IS_WINDOWS:
     _DWMWA_USE_IMMERSIVE_DARK_MODE = 20
     _DWMWA_WINDOW_CORNER_PREFERENCE = 33
     _DWMWA_BORDER_COLOR = 34
-    _DWMWCP_DEFAULT, _DWMWCP_ROUND = 0, 2
+    _DWMWCP_DEFAULT, _DWMWCP_DONOTROUND, _DWMWCP_ROUND = 0, 1, 2
     _DWMWA_COLOR_NONE = 0xFFFFFFFE
     _GWLP_HWNDPARENT = -8
 
@@ -87,10 +87,10 @@ def set_backdrop(hwnd: int, blur: bool) -> bool:
 
 
 def style_frame(hwnd: int, dark: bool, rounded: bool) -> None:
-    """Windows 11: native rounded corners, no system border, dark/light hint."""
+    """Windows 11: native rounded corners only when DWM blur is active; suppress DWM chrome otherwise."""
     if not WIN11:
         return
-    _dwm_set(hwnd, _DWMWA_WINDOW_CORNER_PREFERENCE, _DWMWCP_ROUND if rounded else _DWMWCP_DEFAULT)
+    _dwm_set(hwnd, _DWMWA_WINDOW_CORNER_PREFERENCE, _DWMWCP_ROUND if rounded else _DWMWCP_DONOTROUND)
     _dwm_set(hwnd, _DWMWA_BORDER_COLOR, _DWMWA_COLOR_NONE)
     _dwm_set(hwnd, _DWMWA_USE_IMMERSIVE_DARK_MODE, 1 if dark else 0)
 

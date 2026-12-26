@@ -100,7 +100,7 @@ class TaskRow(QWidget):
             text, kind = due_label(due, today)
             color = {"overdue": pal.danger, "today": pal.accent}.get(kind, pal.text2)
             ic = QLabel()
-            ic.setPixmap(icons.pixmap("calendar", color, 12, 2.0))
+            ic.setPixmap(icons.pixmap("calendar", color, 12, 2.0, dpr=self.devicePixelRatioF()))
             lb = QLabel(text)
             lb.setFont(small)
             lb.setStyleSheet(f"color: {css(color)};")

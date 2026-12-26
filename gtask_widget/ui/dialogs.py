@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import QPoint, QRectF, Qt
-from PySide6.QtGui import QPainter, QPen
+from PySide6.QtGui import QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
                                QVBoxLayout, QWidget)
 
@@ -27,9 +27,16 @@ class GlassDialog(QDialog):
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setBrush(self.pal.menu)
-        p.setPen(QPen(self.pal.menu_edge, 1))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12)
+        rect = QRectF(self.rect())
+        path = QPainterPath()
+        path.addRoundedRect(rect, 12, 12)
+        p.fillPath(path, self.pal.menu)
+        p.setClipPath(path)
+        pw = 1.0 / max(1.0, self.devicePixelRatioF())
+        inset = pw / 2.0
+        p.setPen(QPen(self.pal.menu_edge, pw))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), 12 - inset, 12 - inset)
 
     def center_on(self, w: QWidget) -> None:
         self.adjustSize()

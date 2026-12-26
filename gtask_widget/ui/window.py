@@ -5,9 +5,9 @@ from __future__ import annotations
 import webbrowser
 from datetime import date
 
-from PySide6.QtCore import QByteArray, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QColor, QCursor, QFont, QGuiApplication, QKeySequence, QPainter, QPen,
-                           QShortcut)
+from PySide6.QtCore import QByteArray, QEvent, QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (QColor, QCursor, QFont, QGuiApplication, QKeySequence, QPainter,
+                           QPainterPath, QPen, QShortcut)
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QFileDialog, QHBoxLayout, QLabel, QLayout,
                                QLineEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget,
                                QVBoxLayout, QWidget, QWidgetItem)
@@ -363,14 +363,20 @@ class TaskWidget(QWidget):
             b.set_palette(p)
         self.toast.set_palette(p)
         self._search_action.setIcon(icons.icon("search", p.text3))
-        self.add_icon.setPixmap(icons.pixmap("plus", p.accent, 18, 2.0))
+        self.add_icon.setPixmap(icons.pixmap("plus", p.accent, 18, 2.0, dpr=self.devicePixelRatioF()))
         self.list_btn.setIcon(icons.icon("chevron-down", p.text2, 14, 2.0))
         self.divider.setStyleSheet(f"background: rgba({p.divider.red()},{p.divider.green()},"
                                    f"{p.divider.blue()},{p.divider.alpha()});")
         if self.isVisible():
-            winfx.style_frame(int(self.winId()), p.dark, rounded=True)
+            winfx.style_frame(int(self.winId()), p.dark, rounded=self._blur_active)
         self.update()
         self.render()
+
+    def changeEvent(self, e) -> None:
+        if e.type() == QEvent.DevicePixelRatioChange:
+            self.add_icon.setPixmap(icons.pixmap("plus", self.pal.accent, 18, 2.0, dpr=self.devicePixelRatioF()))
+            self.update()
+        super().changeEvent(e)
 
     def _set_flags(self) -> None:
         flags = Qt.Tool | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
@@ -386,7 +392,7 @@ class TaskWidget(QWidget):
             return
         hwnd = int(self.winId())
         self._blur_active = winfx.set_backdrop(hwnd, self.s.blur)
-        winfx.style_frame(hwnd, self.pal.dark, rounded=True)
+        winfx.style_frame(hwnd, self.pal.dark, rounded=self._blur_active)
         winfx.pin_to_desktop(hwnd, self.s.layer == "desktop")
         self.update()
 
@@ -402,9 +408,22 @@ class TaskWidget(QWidget):
             radius = 8.0  # matches the Windows 11 rounded-corner clip
         else:
             radius = 12.0
-        p.setBrush(tint)
-        p.setPen(QPen(self.pal.edge, 1))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
+        rect = QRectF(self.rect())
+        path = QPainterPath()
+        if radius > 0:
+            path.addRoundedRect(rect, radius, radius)
+        else:
+            path.addRect(rect)
+        p.fillPath(path, tint)
+        p.setClipPath(path)
+        pw = 1.0 / max(1.0, self.devicePixelRatioF())
+        inset = pw / 2.0
+        p.setPen(QPen(self.pal.edge, pw))
+        p.setBrush(Qt.NoBrush)
+        if radius > 0:
+            p.drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), radius - inset, radius - inset)
+        else:
+            p.drawRect(rect.adjusted(inset, inset, -inset, -inset))
 
     def nativeEvent(self, event_type, message):
         """Resize from any edge (Windows).

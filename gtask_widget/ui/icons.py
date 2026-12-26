@@ -52,34 +52,63 @@ def _svg(name: str, color: QColor, stroke: float) -> bytes:
             f'stroke-linecap="round" stroke-linejoin="round">{body}</svg>').encode()
 
 
-def _dpr() -> float:
+def _dprs() -> list[float]:
+    app = QGuiApplication.instance()
+    if app is None:
+        return [1.0]
+    vals = {round(s.devicePixelRatio(), 2) for s in QGuiApplication.screens() if s.devicePixelRatio() > 0}
+    vals.add(1.0)
+    return sorted(vals)
+
+
+def _primary_dpr() -> float:
     app = QGuiApplication.instance()
     if app is None:
         return 1.0
-    return max((s.devicePixelRatio() for s in QGuiApplication.screens()), default=1.0)
+    scr = QGuiApplication.primaryScreen()
+    return float(scr.devicePixelRatio()) if scr is not None else 1.0
+
+
+@lru_cache(maxsize=256)
+def _renderer(name: str, rgba: int, stroke: float) -> QSvgRenderer | None:
+    if not _PATHS[name]:
+        return None
+    return QSvgRenderer(QByteArray(_svg(name, QColor.fromRgba(rgba), stroke)))
+
+
+def render_svg(p: QPainter, name: str, color: QColor, target: QRectF, stroke: float = 1.85) -> None:
+    """Render an inline SVG icon directly onto `p` as crisp vectors at any DPI or rotation."""
+    r = _renderer(name, color.rgba(), stroke)
+    if r is not None:
+        r.render(p, target)
 
 
 @lru_cache(maxsize=512)
 def _pixmap(name: str, rgba: int, size: int, stroke: float, dpr: float) -> QPixmap:
     color = QColor.fromRgba(rgba)
-    pm = QPixmap(round(size * dpr), round(size * dpr))
+    pw = max(1, round(size * dpr))
+    pm = QPixmap(pw, pw)
     pm.fill(Qt.transparent)
-    if _PATHS[name]:
-        r = QSvgRenderer(QByteArray(_svg(name, color, stroke)))
+    r = _renderer(name, color.rgba(), stroke)
+    if r is not None:
         p = QPainter(pm)
         p.setRenderHint(QPainter.Antialiasing)
-        r.render(p)
+        r.render(p, QRectF(0, 0, pw, pw))
         p.end()
     pm.setDevicePixelRatio(dpr)
     return pm
 
 
-def pixmap(name: str, color: QColor, size: int = 16, stroke: float = 1.8) -> QPixmap:
-    return _pixmap(name, color.rgba(), size, stroke, _dpr())
+def pixmap(name: str, color: QColor, size: int = 16, stroke: float = 1.85,
+           dpr: float | None = None) -> QPixmap:
+    return _pixmap(name, color.rgba(), size, stroke, _primary_dpr() if dpr is None else dpr)
 
 
-def icon(name: str, color: QColor, size: int = 16, stroke: float = 1.8) -> QIcon:
-    return QIcon(pixmap(name, color, size, stroke))
+def icon(name: str, color: QColor, size: int = 16, stroke: float = 1.85) -> QIcon:
+    ic = QIcon()
+    for dpr in _dprs():
+        ic.addPixmap(_pixmap(name, color.rgba(), size, stroke, dpr))
+    return ic
 
 
 # --------------------------------------------------------------------------- app icon

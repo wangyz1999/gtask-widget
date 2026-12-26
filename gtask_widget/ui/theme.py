@@ -39,7 +39,7 @@ class Palette:
 DARK = Palette(
     dark=True,
     tint=_c(18, 20, 26),
-    edge=_c(255, 255, 255, 34),
+    edge=_c(255, 255, 255, 24),
     text=_c(255, 255, 255, 236),
     text2=_c(255, 255, 255, 158),
     text3=_c(255, 255, 255, 105),
